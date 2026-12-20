@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check release tag and pinned Rust toolchain
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME.TrimStart("v")
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $cargo) { Write-Error "tag $tag but Cargo.toml says $cargo"; exit 1 }
+          $pinned = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          if ($pinned -ne "1.100.1") { Write-Error "rust-toolchain.toml pins $pinned; update this workflow too"; exit 1 }
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          target: x86_64-pc-windows-msvc
+
+      - name: Build
+        run: .\tools\build.ps1
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Check the DLL loads
+        shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern System.IntPtr LoadLibraryW(string path);'
+          $p = (Resolve-Path target/release/gta6_discord_presence.dll).Path
+          if ([W.K]::LoadLibraryW($p) -eq [System.IntPtr]::Zero) {
+            Write-Error "gta6_discord_presence.dll does not load (error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"; exit 1
+          }
+          "gta6_discord_presence.dll loads"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/gta6_discord_presence.asi dist/
+          Copy-Item target/release/gta6_discord_presence.dll dist/
+          Compress-Archive -Path dist/gta6_discord_presence.asi -DestinationPath gta6_discord_presence.zip
+          $lines = foreach ($f in @("gta6_discord_presence.zip", "dist/gta6_discord_presence.asi", "dist/gta6_discord_presence.dll")) {
+            "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $(Split-Path $f -Leaf)"
+          }
+          $lines | Out-File -Encoding ascii SHA256SUMS.txt
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GTA VI Discord Presence ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
+          files: |
+            gta6_discord_presence.zip
+            dist/gta6_discord_presence.asi
+            dist/gta6_discord_presence.dll
+            SHA256SUMS.txt

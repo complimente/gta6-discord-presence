@@ -1,0 +1,15 @@
+enabled = true
+client_id = ""            # Discord Application ID; REQUIRED for Rich Presence (blank disables IPC)
+show_zone = true            # Reserved; no verified zone source is available yet, so no zone is sent
+show_vehicle = true
+show_playtime = true
+update_interval_seconds = 10   # Clamped to at least 10 seconds
+
+details = "GTA VI · Story Mode"
+on_foot_text = "Пешком"
+in_vehicle_text = "В транспорте"
+
+# Upload these keys in Discord Developer Portal > your application > Rich Presence > Art Assets.
+# Text presence still works if an asset key is empty or unavailable.
+large_image_key = "gta6_logo"
+vehicle_image_key = "vehicle"

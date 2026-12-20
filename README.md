@@ -88,7 +88,7 @@ The `.asi` is the same Windows DLL with an `.asi` filename. The root copy is rea
 ## Known limitations
 
 - Jason/Lucia identification is not implemented: no verified player identity reader and mapping were found in the checked reference. No character name is guessed.
-- The imported v0.1.0 IPC implementation has a framing and handshake defect, so Discord presence should not be expected to connect until it is fixed. See `docs/implementation-notes.md`.
+- The IPC framing and handshake were corrected in source but have not yet been tested with Discord on Windows. See `docs/implementation-notes.md`.
 - The plugin cannot detect Online mode. Do not load it in Online; use only offline Story Mode.
 
 The game-layout reference is [GTA-VI-Spotify-Radio by c4k3ss](https://github.com/c4k3ss/GTA-VI-Spotify-Radio), licensed under MIT; its license is preserved in `licenses/GTA-VI-Spotify-Radio-MIT.txt`.

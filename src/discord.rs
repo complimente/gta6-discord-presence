@@ -49,7 +49,11 @@ pub fn run(cfg: Config, start_epoch: u64, image: usize) {
             }
             if !sleep_interruptible(interval) { break; }
         }
-        if lost && !reported_offline { log("Discord IPC disconnected; retrying quietly"); reported_offline = true; }
+        if lost {
+            if !reported_offline { log("Discord IPC disconnected; retrying quietly"); reported_offline = true; }
+            // Do not send a fresh activity immediately after reconnecting.
+            if !sleep_interruptible(interval) { break; }
+        }
     }
 }
 
@@ -65,7 +69,7 @@ fn connect(client_id: &str) -> Option<Pipe> {
         let hello = format!(r#"{{"v":1,"client_id":"{}"}}"#, json_escape(client_id));
         if !write_frame(&pipe, 0, hello.as_bytes()) { continue; }
         let Some((op, response)) = read_frame(&pipe, Duration::from_secs(3)) else { continue; };
-        if op == 2 && String::from_utf8_lossy(&response).contains("READY") { return Some(pipe); }
+        if op == 1 && String::from_utf8_lossy(&response).contains("READY") { return Some(pipe); }
     }
     None
 }
@@ -78,11 +82,21 @@ fn send_activity(pipe: &Pipe, payload: &str) -> bool {
 
 fn write_frame(pipe: &Pipe, opcode: u32, payload: &[u8]) -> bool {
     if payload.len() > MAX_FRAME { return false; }
+    write_all(pipe.0, &encode_frame(opcode, payload))
+}
+
+fn encode_frame(opcode: u32, payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::with_capacity(8 + payload.len());
-    frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
     frame.extend_from_slice(&opcode.to_le_bytes());
+    frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
     frame.extend_from_slice(payload);
-    write_all(pipe.0, &frame)
+    frame
+}
+
+fn decode_header(header: [u8; 8]) -> (u32, usize) {
+    let opcode = u32::from_le_bytes(header[..4].try_into().unwrap());
+    let len = u32::from_le_bytes(header[4..].try_into().unwrap()) as usize;
+    (opcode, len)
 }
 
 fn write_all(handle: HANDLE, mut bytes: &[u8]) -> bool {
@@ -99,8 +113,7 @@ fn read_frame(pipe: &Pipe, timeout: Duration) -> Option<(u32, Vec<u8>)> {
     let deadline = Instant::now() + timeout;
     let mut header = [0u8; 8];
     if !read_exact(pipe.0, &mut header, deadline) { return None; }
-    let len = u32::from_le_bytes(header[0..4].try_into().ok()?) as usize;
-    let opcode = u32::from_le_bytes(header[4..8].try_into().ok()?);
+    let (opcode, len) = decode_header(header);
     if len > MAX_FRAME { return None; }
     let mut payload = vec![0u8; len];
     if len > 0 && !read_exact(pipe.0, &mut payload, deadline) { return None; }
@@ -178,6 +191,15 @@ fn sleep_interruptible(duration: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frame_header_is_opcode_then_byte_length() {
+        let payload = "Привет".as_bytes();
+        let frame = encode_frame(1, payload);
+        assert_eq!(&frame[..4], &[1, 0, 0, 0]);
+        assert_eq!(&frame[4..8], &(payload.len() as u32).to_le_bytes());
+        assert_eq!(decode_header(frame[..8].try_into().unwrap()), (1, payload.len()));
+        assert_eq!(&frame[8..], payload);
+    }
     #[test]
     fn json_escapes_quotes_and_controls() { assert_eq!(json_escape("a\"\\\n"), "a\\\"\\\\\\n"); }
     #[test]

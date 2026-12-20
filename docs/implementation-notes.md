@@ -27,6 +27,6 @@ To add character/vehicle names/zone without guessing, obtain verified build `1.0
 
 The MIT-licensed [GTA-VI-Spotify-Radio by c4k3ss](https://github.com/c4k3ss/GTA-VI-Spotify-Radio), revision `fa276d34a9e58bf2d309aa47775b8d977c79db25`, was checked for a verified way to identify the active player as Jason or Lucia. Its references to the characters do not establish a player identity reader or identity mapping. TODO: obtain a verified reader and mapping for build 1.0.2.1 before displaying a character name. The reference's MIT license is retained in `licenses/GTA-VI-Spotify-Radio-MIT.txt`.
 
-## Known IPC defect in the imported source
+## IPC correction and verification status
 
-The imported IPC frame code writes and reads the length before the opcode, and the handshake checks for opcode 2. Discord's RPC framing uses opcode before length, while READY is a FRAME (opcode 1); opcode 2 is CLOSE. The imported version therefore should not be expected to connect to Discord. This defect has not been fixed or tested in the character-research stage.
+The imported IPC frame code writes and reads the length before the opcode, and the handshake checks for opcode 2. Discord's RPC framing uses opcode before length, while READY is a FRAME (opcode 1); opcode 2 is CLOSE. The frame order and handshake opcode have been corrected, and a frame serialization test was added. The correction has not yet been built or tested with Discord on Windows.
